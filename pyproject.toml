@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "langchain-cove"   # the published name: this line is the only place it is set
+version = "0.1.0"
+description = "Run LangChain Deep Agents in a Cove VM"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["deepagents>=0.7.53,<0.8", "runcove-sdk>=0.3.1,<0.4"]
+
+[project.entry-points."deepagents_code.sandbox_providers"]
+cove = "langchain_cove.provider:CoveProvider"
+
+[project.urls]
+Homepage = "https://github.com/runcove/langchain-cove"
+Source = "https://github.com/runcove/langchain-cove"
+Issues = "https://github.com/runcove/langchain-cove/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/langchain_cove"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "tests", "examples", "README.md", "LICENSE", "pyproject.toml", "requirements-dev.in", "requirements-dev.lock", "requirements-dcode.in", "requirements-dcode.lock"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "examples"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+mypy_path = ["src", "examples"]
+files = ["src", "examples", "tests"]
+
+[[tool.mypy.overrides]]
+module = "deepagents_code.*"  # LangChain's terminal agent, which needs Python 3.14
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "langchain_cove.provider"
+disallow_subclassing_any = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "RUF"]

@@ -1,0 +1,6 @@
+# LangChain's terminal agent and what its test needs. Python 3.14 only, in an environment of its own.
+deepagents-code==0.2.27
+fastmcp>=4.0.0b4
+runcove-sdk==0.3.1
+pytest==9.0.3
+hatchling==1.32.4
