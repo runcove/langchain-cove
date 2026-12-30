@@ -547,7 +547,8 @@ class CoveSandbox(BaseSandbox):
         if found.exit_code == _IS_DIRECTORY:
             raise _Refused("is_directory")
         if found.exit_code != 0:
-            raise CoveError(found.output.strip() or f"cannot follow {path}")
+            # Not every mkdir names the path: Ubuntu 26.04's says "mkdir: Already exists".
+            raise CoveError(f"cannot open {path}: {found.output.strip() or 'not found'}")
         return found.output.removesuffix("\n")
 
     def _when_awake(self, call: Callable[[], T], *, unavailable: bool = True) -> T:

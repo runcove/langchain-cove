@@ -287,7 +287,8 @@ def test_a_wrong_size_does_not_get_a_file_past_the_limit(
 def test_a_path_through_a_file_is_an_error(sandbox: CoveSandbox) -> None:
     sandbox.execute("echo x > file")
     (answer,) = sandbox.upload_files([("/workspace/file/x", b"")])
-    assert answer.error is not None and "/workspace/file" in answer.error
+    assert answer.error is not None
+    assert answer.error.startswith("cannot open /workspace/file/x: mkdir: ")
 
 
 def test_what_cove_cannot_do_is_raised(server: StandInCove, sandbox: CoveSandbox) -> None:
