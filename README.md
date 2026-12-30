@@ -20,14 +20,15 @@ print(result["messages"][-1].text)
 
 In async code use `async with await CoveSandbox.acreate(cpus=2) as sandbox:` and `await agent.ainvoke(...)`.
 
-Once a version is released, `pip install langchain-cove` installs it. Until then, install it from a clone, as below.
+`pip install langchain-cove` installs the newest version on the [releases page](https://github.com/runcove/langchain-cove/releases).
+If that page is still empty, or to try the example below, install from a clone.
 
 ## Try it
 
 This works on Linux and on Macs with Apple silicon. You need Git and Python 3.11 or newer. The Python that comes with
 macOS is older: get a new one from [python.org](https://www.python.org/downloads/) or with `brew install python`.
 
-**1. Install.** From a clone, in this README's folder:
+**1. Install.** From a clone of [the repository](https://github.com/runcove/langchain-cove), in this README's folder:
 
 ```sh
 python3 --version
