@@ -277,7 +277,7 @@ def test_a_wrong_size_does_not_get_a_file_past_the_limit(
 
     download = Download()
     monkeypatch.setattr(sandbox, "_max_file_bytes", 1000, raising=False)
-    monkeypatch.setattr(sandbox._cove.vms.files, "download", lambda *_: download)
+    monkeypatch.setattr(sandbox._cove.vms.files, "download", lambda *_, **_options: download)
     (answer,) = sandbox.download_files(["/workspace/file"])
     assert download.taken == taken
     assert answer.content is None and answer.error is not None

@@ -39,6 +39,7 @@ from deepagents.backends.protocol import (
 from deepagents.backends.sandbox import BaseSandbox
 
 from ._vm import (
+    ANSWER_TIMEOUT_S,
     Connection,
     NotAwake,
     Patience,
@@ -503,7 +504,7 @@ class CoveSandbox(BaseSandbox):
 
     def _upload(self, path: str, data: bytes) -> None:
         def put(real: str) -> None:
-            self._cove.vms.files.upload(self._name, real, data)
+            self._cove.vms.files.upload(self._name, real, data, timeout=ANSWER_TIMEOUT_S)
 
         path = _absolute(path)
         if len(data) < _LARGE_FILE:
@@ -516,7 +517,8 @@ class CoveSandbox(BaseSandbox):
 
     def _download(self, path: str) -> bytes:
         def get(real: str) -> bytes:
-            with self._cove.vms.files.download(self._name, real) as download:
+            files = self._cove.vms.files
+            with files.download(self._name, real, timeout=ANSWER_TIMEOUT_S) as download:
                 self._check_size(path, download.size)
                 parts: list[bytes] = []
                 size = 0

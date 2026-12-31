@@ -53,6 +53,10 @@ class Vm:
     state: str = "running"
     cut_next: bool = False
     """Lose the connection after the next command's first output."""
+    no_wake: str = ""
+    """Why Cove will not wake it when it is hibernated, in Cove's words."""
+    sync_pending: int = 0
+    """So many starts and wakes are refused because Cove still stores the disk."""
 
     def to_host(self, text: str) -> str:
         def inside(match: re.Match[str]) -> str:
@@ -80,6 +84,7 @@ class _Refusal(Exception):
     status: int
     code: str
     headers: dict[str, str] = field(default_factory=dict)
+    body: dict[str, Any] | None = None
 
 
 class StandInCove:
@@ -91,12 +96,22 @@ class StandInCove:
         self.running: set[int] = set()
         """The process ids of commands that have not ended."""
         self.new_vm_state = "running"
-        self.faults: list[tuple[str, str, _Refusal]] = []
+        self.wake_first = False
+        """Someone wakes the VM just before the next wake arrives, which Cove then refuses."""
+        self.faults: list[tuple[str, str, _Refusal | None]] = []
 
     def fail_next(self, method: str, ending: str, status: int, code: str, **headers: str) -> None:
         """Refuse the next ``method`` call whose path ends in ``ending``."""
         named = {name.replace("_", "-"): value for name, value in headers.items()}
         self.faults.append((method, ending, _Refusal(status, code, named)))
+
+    def deny_next(self, method: str, ending: str, reason: dict[str, Any]) -> None:
+        """Refuse as Cove does for want of quota or room: numbers, and no message."""
+        self.faults.append((method, ending, _Refusal(409, reason["code"], body=reason)))
+
+    def go_silent(self, method: str, ending: str) -> None:
+        """Never answer the next such call."""
+        self.faults.append((method, ending, None))
 
     def execs(self) -> list[dict[str, Any]]:
         return [call.body for call in self.calls if call.path.endswith("/exec")]
@@ -147,7 +162,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             self._route()
         except _Refusal as refusal:
-            body = {"code": refusal.code, "message": refusal.code}
+            body = refusal.body or {"code": refusal.code, "message": refusal.code}
             # A large body is still unread: closing now breaks the connection, as Cove's can.
             self.close_connection = self._data is None
             self._json(refusal.status, body, refusal.headers)
@@ -180,6 +195,9 @@ class _Handler(BaseHTTPRequestHandler):
         for fault in cove.faults:
             if fault[0] == method and url.path.endswith(fault[1]):
                 cove.faults.remove(fault)
+                if fault[2] is None:
+                    self.close_connection = True
+                    return self._wait_for_the_caller_to_leave()
                 raise fault[2]
         if url.path == "/api/vms" and method == "POST":
             if body["name"] in cove.vms:
@@ -196,6 +214,16 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(202)
         if not action:
             return self._describe(vm)
+        if action == "wake" and vm.state == "hibernated":
+            code = "invalid_state_transition"
+            if vm.sync_pending:
+                vm.sync_pending -= 1
+                why = f"conflict: VM {vm.name}: sync pending to remote storage"
+                raise _Refusal(409, code, body={"code": code, "message": why})
+            if vm.no_wake:
+                raise _Refusal(409, code, body={"code": code, "message": vm.no_wake})
+            if cove.wake_first:
+                vm.state = "running"
         if vm.state == {"resume": "paused", "wake": "hibernated"}.get(action):
             vm.state = "running"
             return self._json(204 if action == "wake" else 200)
@@ -319,6 +347,10 @@ class _Handler(BaseHTTPRequestHandler):
                     vm.cut_next = False
                     raise BrokenPipeError
         return timed_out
+
+    def _wait_for_the_caller_to_leave(self) -> None:
+        while not self._caller_left():
+            time.sleep(0.01)
 
     def _caller_left(self) -> bool:
         ready, _, _ = select.select([self.connection], [], [], 0)

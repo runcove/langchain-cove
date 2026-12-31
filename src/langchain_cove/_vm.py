@@ -33,9 +33,17 @@ RETRY_BUDGET_S = 30.0
 """How long one call may wait, in all, for a busy server."""
 
 _NAME_PREFIX = re.compile(r"[a-z0-9][a-z0-9-]{0,17}[a-z0-9]")
-_ANSWER_TIMEOUT_S = 120.0
-"""How long the server may take over one change to a VM. Its own limit would be none at all."""
+ANSWER_TIMEOUT_S = 120.0
+"""How long the server may take over one change to a VM, or be silent during a file's transfer. The
+SDK would set no limit at all."""
 _WAKE_TIMEOUT_S = 300.0
+_WAKE_TRIES = 2
+"""So often may Cove refuse to wake a VM that still sleeps a moment later."""
+_SYNC_PENDING = "sync pending to remote storage"
+"""Cove refuses a wake while it still stores the disk of a VM that it hibernated
+a moment ago. The code is the same as for a VM in another state, but the text always ends so, also
+when another host of the cluster refuses. When more follows, somebody has to do something first, and
+waiting does not help."""
 _SETTLED = ("running", "stopped", "failed", "deleted")
 _NAME_TRIES = 3
 _LATE_CREATE_S = 2.0
@@ -120,23 +128,40 @@ def when_free(call: Callable[[], T], *, unavailable: bool = False) -> T:
 def wake_vm(cove: CoveClient, name: str) -> str:
     """Undo Cove's pause of an idle VM, and answer the state the VM is in after that.
 
-    A VM that someone stopped stays stopped.
+    A VM that someone stopped stays stopped. When Cove refuses to wake a hibernated one, its error
+    is passed on.
     """
+    refusals: list[ConflictError] = []
+    pending: ConflictError | None = None  # the last refusal, if the disk was still being stored
     calls = {"paused": cove.vms.resume, "hibernated": cove.vms.wake}
     deadline = time.monotonic() + _WAKE_TIMEOUT_S
     while True:
         found = when_free(lambda: cove.vms.get(name, timeout=15.0), unavailable=True)
         state = str(found.state)
-        if state in _SETTLED or time.monotonic() > deadline:
+        if state in _SETTLED:
             return state
+        if time.monotonic() > deadline:
+            if pending:
+                raise pending
+            return state
+        if state == "hibernated" and len(refusals) == _WAKE_TRIES:
+            raise refusals[-1]
+        pending = None
         if call := calls.get(state):
             try:
-                when_free(lambda call=call: call(name, timeout=_ANSWER_TIMEOUT_S))  # type: ignore[misc]
-            except ConflictError:
-                pass  # something else has just done it; the next look finds out
+                when_free(lambda call=call: call(name, timeout=ANSWER_TIMEOUT_S))  # type: ignore[misc]
+            except ConflictError as exc:
+                if exc.code != "invalid_state_transition":
+                    raise  # no room for it, or no quota: the VM stays as it is
+                # Something else has just done it, or Cove will not wake this VM; the next look
+                # finds out.
+                if state == "hibernated" and exc.message.endswith(_SYNC_PENDING):
+                    pending = exc
+                elif state == "hibernated":
+                    refusals.append(exc)
             else:
                 continue
-        _sleep(1.0)
+        _sleep(2.0 if pending else 1.0)
 
 
 class NotAwake(CoveError):
@@ -197,7 +222,7 @@ def create_vm(
         name = f"{name_prefix}-{secrets.token_hex(5)}"
         body = {**request, "name": name}
         try:
-            when_free(lambda body=body: cove.vms.create(body, timeout=_ANSWER_TIMEOUT_S))  # type: ignore[misc]
+            when_free(lambda body=body: cove.vms.create(body, timeout=ANSWER_TIMEOUT_S))  # type: ignore[misc]
             break
         except CoveAPIError as exc:
             if exc.status >= 500:
@@ -224,7 +249,7 @@ def delete_vm(cove: CoveClient, name: str, *, unsure: bool = False) -> None:
     a name that it does not know yet is tried once more.
     """
     try:
-        when_free(lambda: cove.vms.delete(name, timeout=_ANSWER_TIMEOUT_S), unavailable=True)
+        when_free(lambda: cove.vms.delete(name, timeout=ANSWER_TIMEOUT_S), unavailable=True)
     except NotFoundError:
         if unsure:
             _sleep(_LATE_CREATE_S)
