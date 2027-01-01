@@ -20,8 +20,7 @@ print(result["messages"][-1].text)
 
 In async code use `async with await CoveSandbox.acreate(cpus=2) as sandbox:` and `await agent.ainvoke(...)`.
 
-`pip install langchain-cove` installs the newest version on the [releases page](https://github.com/runcove/langchain-cove/releases).
-If that page is still empty, or to try the example below, install from a clone.
+`pip install langchain-cove` installs it. To try the example below, install from a clone instead.
 
 ## Try it
 
@@ -115,7 +114,7 @@ You can also pass `url=` and `api_key=`.
 | `team` | none | Charge the VM to a team's quota |
 | `max_lifetime_secs` | 14400 (4 hours) | Cove deletes the VM this long after making it. At least 3600 |
 | `name_prefix` | `deep-agent` | What the VM's name starts with |
-| `ready_timeout_s` | 300 | How long to wait for a VM to be ready |
+| `ready_timeout_s` | 300 | How long making a VM and waiting until it is ready may take |
 | `workspace` | `/workspace` | The folder commands start in; made if it is missing |
 | `env` | none | Variables set for every command. The agent can read them |
 | `command_timeout_s` | 1800 (30 minutes) | Stops a command after this long, unless the agent asks for another limit |

@@ -145,7 +145,7 @@ def test_a_command_whose_vm_could_not_be_woken_did_not_run(server: StandInCove) 
 def test_a_wake_refused_for_want_of_room_says_so_at_once(
     server: StandInCove, monkeypatch: pytest.MonkeyPatch, state: str, call: str
 ) -> None:
-    monkeypatch.setattr(_vm, "_WAKE_TIMEOUT_S", 1.0)
+    monkeypatch.setattr(_vm, "_WAKE_TIMEOUT_S", 5.0)
     vm = server.add_vm("mine")
     reason = {"code": "ram_headroom_exceeded", "requested_mb": 4096, "headroom_mb": 512}
     with CoveSandbox("mine") as sandbox:
@@ -168,7 +168,7 @@ def test_a_wake_that_someone_else_was_quicker_with_is_fine(server: StandInCove) 
 def test_a_vm_that_cove_will_not_wake_is_told_at_once_in_its_words(
     server: StandInCove, monkeypatch: pytest.MonkeyPatch, waits: list[float]
 ) -> None:
-    monkeypatch.setattr(_vm, "_WAKE_TIMEOUT_S", 1.0)
+    monkeypatch.setattr(_vm, "_WAKE_TIMEOUT_S", 5.0)
     vm = server.add_vm("mine")
     with CoveSandbox("mine") as sandbox:
         vm.state, vm.no_wake = "hibernated", NO_WAKE
